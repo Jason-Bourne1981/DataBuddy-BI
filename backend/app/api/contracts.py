@@ -45,6 +45,8 @@ class ContractOut(BaseModel):
     status: str
     industry: str
     payload: dict
+    locked_at: str | None = None
+    locked_signature: str | None = None
 
 
 def _save_upload(file: UploadFile) -> tuple[Path, str]:
@@ -217,6 +219,67 @@ async def get_contract(contract_id: str) -> ContractOut:
         raise
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"DB unavailable: {e}")
+
+
+class LockRequest(BaseModel):
+    signature: str
+
+
+@router.post("/api/contracts/{contract_id}/lock", response_model=ContractOut)
+async def lock_contract(contract_id: str, req: LockRequest) -> ContractOut:
+    """Lock a REVIEW contract. Verifies the client-supplied signature
+    against the SHA-256 of the canonical-JSON-serialized cards.
+
+    Spec §4.7: '锁定时 hash 不一致 → 拒锁定'.
+    Spec §4.5: LOCKED is a one-way state — double lock → 409.
+    """
+    import hashlib, json
+    from app.models.contract import Contract as PContract, ContractStatus
+    from app.modules.contract.state_machine import ContractStateMachine, HashMismatch
+
+    try:
+        cid = uuid.UUID(contract_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid contract id")
+
+    repo = ContractRepository()
+    try:
+        existing = await repo.get(cid)
+    except ContractNotFound:
+        raise HTTPException(status_code=404, detail="contract not found")
+
+    if existing["status"] != "REVIEW":
+        raise HTTPException(
+            status_code=409,
+            detail=f"cannot lock from {existing['status']} state; must be REVIEW",
+        )
+
+    # Compute server-side hash from payload cards
+    cards = existing["payload"].get("cards", [])
+    canonical = json.dumps(cards, sort_keys=True, ensure_ascii=False, default=str)
+    expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    if req.signature != expected:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"hash mismatch: expected sha256={expected[:16]}… "
+                f"got {req.signature[:16]}… — reload the contract and "
+                f"recompute the signature from the latest cards"
+            ),
+        )
+
+    # Persist via repo
+    locked = await repo.lock(cid, signature=expected)
+
+    return ContractOut(
+        id=str(locked["id"]),
+        version=locked["version"],
+        status=locked["status"],
+        industry=locked["industry"],
+        payload=locked["payload"],
+        locked_at=locked["locked_at"].isoformat() if locked["locked_at"] else None,
+        locked_signature=locked["locked_signature"],
+    )
 
 
 @router.patch("/api/contracts/{contract_id}/cards/{card_id}", response_model=ContractOut)
