@@ -1,0 +1,99 @@
+# DataBuddy-BI v0.1 — full stack via Docker Compose
+# Sprint 1 Task 1.6
+#
+# Brings up: doris + postgres + api + web
+# Usage:
+#   docker compose up -d            # start all services
+#   docker compose logs -f api      # tail API logs
+#   docker compose exec api bash    # shell into API container
+#   docker compose down             # stop & remove
+
+services:
+
+  # --- Doris (analytics, MySQL protocol on :9030, HTTP UI on :8030) ---
+  doris:
+    image: apache/doris:2.0.2
+    container_name: databuddy-doris
+    ports:
+      - "9030:9030"  # MySQL protocol
+      - "8030:8030"  # FE HTTP UI
+    environment:
+      FE_SERVERS: "fe1:127.0.0.1:9010"
+      FE_ID: "1"
+      BE_ADDR: "0.0.0.0:9050"
+    volumes:
+      - doris-data:/opt/apache-doris/fe/doris-meta
+      - doris-storage:/opt/apache-doris/be/storage
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -P 9030 -u root -e 'SELECT 1' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  # --- PostgreSQL (Contract / audit storage) ---
+  postgres:
+    image: postgres:16-alpine
+    container_name: databuddy-pg
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: databuddy
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d databuddy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- FastAPI backend ---
+  api:
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    container_name: databuddy-api
+    command: >
+      sh -c "python -m scripts.apply_migration app/db/migrations/001_init.sql &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/databuddy
+      DORIS_HOST: doris
+      DORIS_PORT: "9030"
+      DORIS_USER: root
+      DORIS_PASSWORD: ""
+      DORIS_DATABASE: databuddy_demo
+      LOG_LEVEL: INFO
+      CORS_ORIGINS: "http://localhost:3000"
+    ports:
+      - "8000:8000"
+    depends_on:
+      doris:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  # --- Next.js frontend (dev mode for v0.1) ---
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+    container_name: databuddy-web
+    command: sh -c "cd frontend && npm run dev"
+    environment:
+      NEXT_PUBLIC_API_BASE: "http://localhost:8000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+volumes:
+  doris-data:
+  doris-storage:
+  pg-data:
