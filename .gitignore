@@ -54,3 +54,5 @@ logs/
 playwright-report/
 test-results/
 .playwright/
+data/uploads/*.xlsx
+backend/*.xlsx
