@@ -43,6 +43,7 @@ desktop.ini
 # --- Docker / runtime data ---
 data/runtime/
 data/outputs/
+data/uploads/
 *.log
 logs/
 
