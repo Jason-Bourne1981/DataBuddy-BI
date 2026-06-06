@@ -1,0 +1,436 @@
+[
+  {
+    "metric_name": "月活用户数",
+    "synonyms": ["MAU", "月活", "活跃用户", "Monthly Active Users", "月度活跃用户"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "COUNT_DISTINCT",
+      "default_filter": "is_active = true",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内有任意一天登录的去重用户数(剔除测试号)",
+    "version": 1
+  },
+  {
+    "metric_name": "日活用户数",
+    "synonyms": ["DAU", "日活", "Daily Active Users", "日均在线用户数"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "COUNT_DISTINCT",
+      "default_filter": "is_active = true",
+      "time_column": "dt",
+      "grain": "day"
+    },
+    "caliber": "当日有登录记录的去重用户数",
+    "version": 1
+  },
+  {
+    "metric_name": "月活环比",
+    "synonyms": ["月活MoM", "MAU MoM", "月活同比上月"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "RATIO",
+      "default_filter": "is_active = true",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "本月MAU除以上月MAU再减1,以百分比表示",
+    "version": 1
+  },
+  {
+    "metric_name": "出账收入",
+    "synonyms": ["账单收入", "Billing Revenue", "营收"],
+    "physical": {
+      "table": "dwd_bill_di",
+      "column": "amount",
+      "aggregation": "SUM",
+      "default_filter": "bill_type IN ('POSTPAID','PREPAID_RECHARGE')",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内已出账+预付费充值的金额合计(元)",
+    "version": 1
+  },
+  {
+    "metric_name": "ARPU",
+    "synonyms": ["用户人均收入", "Average Revenue Per User", "户均收入"],
+    "physical": {
+      "table": "dwd_bill_di",
+      "column": "amount",
+      "aggregation": "RATIO",
+      "default_filter": "bill_type IN ('POSTPAID','PREPAID_RECHARGE')",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内出账收入除以当月MAU(元/人)",
+    "version": 1
+  },
+  {
+    "metric_name": "ARPU同比",
+    "synonyms": ["ARPU YoY", "ARPU同期比"],
+    "physical": {
+      "table": "dwd_bill_di",
+      "column": "amount",
+      "aggregation": "RATIO",
+      "default_filter": "bill_type IN ('POSTPAID','PREPAID_RECHARGE')",
+      "time_column": "dt",
+      "grain": "year"
+    },
+    "caliber": "本年ARPU除以去年同月ARPU再减1",
+    "version": 1
+  },
+  {
+    "metric_name": "客户净增",
+    "synonyms": ["净增用户", "Net Adds", "新增净增"],
+    "physical": {
+      "table": "dwd_churn_di",
+      "column": "user_id",
+      "aggregation": "RATIO",
+      "default_filter": "",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "本月新转入用户减去本月携号转出用户",
+    "version": 1
+  },
+  {
+    "metric_name": "携号转网数",
+    "synonyms": ["携转数", "Number Portability", "携出数"],
+    "physical": {
+      "table": "dwd_churn_di",
+      "column": "user_id",
+      "aggregation": "COUNT",
+      "default_filter": "from_operator = 'CMCC'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "从中国移动携号转出到其他运营商的用户总数",
+    "version": 1
+  },
+  {
+    "metric_name": "携入数",
+    "synonyms": ["携入用户", "Port In", "他网转入"],
+    "physical": {
+      "table": "dwd_churn_di",
+      "column": "user_id",
+      "aggregation": "COUNT",
+      "default_filter": "to_operator = 'CMCC'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "从其他运营商携号转入中国移动的用户总数",
+    "version": 1
+  },
+  {
+    "metric_name": "VoLTE用户数",
+    "synonyms": ["VoLTE用户", "VoLTE Subscribers"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "COUNT_DISTINCT",
+      "default_filter": "is_active = true AND user_type = 'VOLTE'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "使用VoLTE高清语音的当月活跃用户数",
+    "version": 1
+  },
+  {
+    "metric_name": "VoLTE占比",
+    "synonyms": ["VoLTE渗透率", "VoLTE Penetration"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "RATIO",
+      "default_filter": "is_active = true",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "VoLTE用户数除以当月总活跃用户数",
+    "version": 1
+  },
+  {
+    "metric_name": "5G用户数",
+    "synonyms": ["5G用户", "5G Subscribers", "5G套餐用户"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "COUNT_DISTINCT",
+      "default_filter": "is_active = true AND network_type = '5G'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "使用5G网络的当月活跃用户数",
+    "version": 1
+  },
+  {
+    "metric_name": "5G渗透率",
+    "synonyms": ["5G占比", "5G Penetration"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "RATIO",
+      "default_filter": "is_active = true",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "5G用户数除以当月总活跃用户数",
+    "version": 1
+  },
+  {
+    "metric_name": "宽带用户数",
+    "synonyms": ["宽带用户", "Broadband Subscribers", "固网宽带用户"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "COUNT_DISTINCT",
+      "default_filter": "is_active = true AND product_category = '宽带'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "当月活跃的固网宽带用户总数",
+    "version": 1
+  },
+  {
+    "metric_name": "移动用户数",
+    "synonyms": ["移动电话用户", "Mobile Subscribers", "手机用户"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "COUNT_DISTINCT",
+      "default_filter": "is_active = true AND product_category = '套餐'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "当月活跃的手机移动用户总数",
+    "version": 1
+  },
+  {
+    "metric_name": "订单数",
+    "synonyms": ["订单总量", "Order Count", "业务办理量"],
+    "physical": {
+      "table": "dwd_order_di",
+      "column": "order_id",
+      "aggregation": "COUNT",
+      "default_filter": "",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内全渠道订单总数(含线上线下)",
+    "version": 1
+  },
+  {
+    "metric_name": "订单金额",
+    "synonyms": ["GMV", "Order Amount", "订单总额"],
+    "physical": {
+      "table": "dwd_order_di",
+      "column": "amount",
+      "aggregation": "SUM",
+      "default_filter": "",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内订单总金额(元,含税)",
+    "version": 1
+  },
+  {
+    "metric_name": "客单价",
+    "synonyms": ["单笔均价", "Average Order Value", "AOV"],
+    "physical": {
+      "table": "dwd_order_di",
+      "column": "amount",
+      "aggregation": "AVG",
+      "default_filter": "",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内订单总金额除以订单数",
+    "version": 1
+  },
+  {
+    "metric_name": "线上订单占比",
+    "synonyms": ["线上化率", "Online Ratio"],
+    "physical": {
+      "table": "dwd_order_di",
+      "column": "order_id",
+      "aggregation": "RATIO",
+      "default_filter": "channel_type = 'DIGITAL'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "线上渠道订单数除以总订单数",
+    "version": 1
+  },
+  {
+    "metric_name": "账单退款金额",
+    "synonyms": ["退款额", "Refund Amount"],
+    "physical": {
+      "table": "dwd_bill_di",
+      "column": "amount",
+      "aggregation": "SUM",
+      "default_filter": "bill_type = 'REFUND'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内账单退款总金额(元)",
+    "version": 1
+  },
+  {
+    "metric_name": "账单调整金额",
+    "synonyms": ["调账金额", "Adjustment Amount"],
+    "physical": {
+      "table": "dwd_bill_di",
+      "column": "amount",
+      "aggregation": "SUM",
+      "default_filter": "bill_type = 'ADJUSTMENT'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内账单手工调整金额合计(可正可负)",
+    "version": 1
+  },
+  {
+    "metric_name": "DoU",
+    "synonyms": ["户均流量", "Dataflow per User", "人均流量"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "RATIO",
+      "default_filter": "is_active = true",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内户均移动数据流量(MB/人)",
+    "version": 1
+  },
+  {
+    "metric_name": "户均语音分钟数",
+    "synonyms": ["MoU", "Minutes of Use", "人均通话时长"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "RATIO",
+      "default_filter": "is_active = true",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内户均通话分钟数(分钟/人)",
+    "version": 1
+  },
+  {
+    "metric_name": "活跃渠道数",
+    "synonyms": ["Active Channels", "出单渠道数"],
+    "physical": {
+      "table": "dwd_order_di",
+      "column": "channel_code",
+      "aggregation": "COUNT_DISTINCT",
+      "default_filter": "",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内有订单产出的渠道数",
+    "version": 1
+  },
+  {
+    "metric_name": "Top渠道订单数",
+    "synonyms": ["Top Channel Orders", "头部门店"],
+    "physical": {
+      "table": "dwd_order_di",
+      "column": "order_id",
+      "aggregation": "COUNT",
+      "default_filter": "",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "统计月内订单数TOP渠道的订单量(配合GROUP BY channel_code)",
+    "version": 1
+  },
+  {
+    "metric_name": "在网时长",
+    "synonyms": ["Tenure", "入网月数", "用户生命周期"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "AVG",
+      "default_filter": "is_active = true",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "当月在网用户的平均入网月数(月)",
+    "version": 1
+  },
+  {
+    "metric_name": "沉默用户数",
+    "synonyms": ["Dormant Users", "静默用户"],
+    "physical": {
+      "table": "dwd_user_active_di",
+      "column": "user_id",
+      "aggregation": "COUNT_DISTINCT",
+      "default_filter": "is_active = false",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "当月无任何活跃记录的用户数",
+    "version": 1
+  },
+  {
+    "metric_name": "流失率",
+    "synonyms": ["Churn Rate", "离网率"],
+    "physical": {
+      "table": "dwd_churn_di",
+      "column": "user_id",
+      "aggregation": "RATIO",
+      "default_filter": "from_operator = 'CMCC'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "当月携出数除以上月末在网用户数",
+    "version": 1
+  },
+  {
+    "metric_name": "新装机数",
+    "synonyms": ["New Installations", "净增装机"],
+    "physical": {
+      "table": "dwd_order_di",
+      "column": "order_id",
+      "aggregation": "COUNT",
+      "default_filter": "product_category = '宽带' AND order_type = 'NEW'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "当月新增固网宽带装机数",
+    "version": 1
+  },
+  {
+    "metric_name": "投诉量",
+    "synonyms": ["Complaints", "客诉量"],
+    "physical": {
+      "table": "dwd_order_di",
+      "column": "order_id",
+      "aggregation": "COUNT",
+      "default_filter": "order_type = 'COMPLAINT'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "当月客户投诉工单总数",
+    "version": 1
+  },
+  {
+    "metric_name": "套餐升档率",
+    "synonyms": ["Plan Upgrade Rate", "升档比"],
+    "physical": {
+      "table": "dwd_order_di",
+      "column": "order_id",
+      "aggregation": "RATIO",
+      "default_filter": "order_type = 'UPGRADE'",
+      "time_column": "dt",
+      "grain": "month"
+    },
+    "caliber": "当月升档订单数除以在网套餐用户数",
+    "version": 1
+  }
+]
