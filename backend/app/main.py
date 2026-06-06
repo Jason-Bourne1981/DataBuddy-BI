@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.api.nlq import router as nlq_router
+from app.api.contracts import router as contracts_router
 
 
 @asynccontextmanager
@@ -22,6 +23,7 @@ app = FastAPI(
 )
 
 app.include_router(nlq_router)
+app.include_router(contracts_router)
 
 # CORS for Next.js dev server (http://localhost:3000)
 app.add_middleware(
