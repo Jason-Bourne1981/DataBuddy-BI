@@ -15,6 +15,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import insert, select, update
 
@@ -508,4 +509,57 @@ async def patch_card(
         status=updated["status"],
         industry=updated["industry"],
         payload=updated["payload"],
+    )
+
+
+@router.get("/api/contracts/{contract_id}/download")
+async def download_contract(contract_id: str, fmt: str = "pdf") -> FileResponse:
+    """Stream the latest execution's report (xlsx or pdf).
+
+    Spec §4.4: 'streams file with Content-Disposition'.
+    """
+    from fastapi.responses import FileResponse  # local import for clarity
+
+    if fmt not in ("xlsx", "pdf"):
+        raise HTTPException(status_code=400, detail="fmt must be 'xlsx' or 'pdf'")
+
+    try:
+        cid = uuid.UUID(contract_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid contract id")
+
+    repo = ContractRepository()
+    try:
+        existing = await repo.get(cid)
+    except ContractNotFound:
+        raise HTTPException(status_code=404, detail="contract not found")
+
+    executions = existing["payload"].get("executions", [])
+    if not executions:
+        raise HTTPException(
+            status_code=404,
+            detail="no execution yet for this contract; POST /execute first",
+        )
+    latest = executions[-1]
+    paths = latest.get("download_paths", [])
+    # download_paths: [xlsx, pdf] per Task 4.3
+    idx = 0 if fmt == "xlsx" else 1
+    if idx >= len(paths) or not paths[idx]:
+        raise HTTPException(status_code=404, detail=f"no {fmt} generated for this execution")
+    file_path = Path(paths[idx])
+    if not file_path.exists():
+        raise HTTPException(
+            status_code=410,
+            detail=f"{file_path.name} no longer on disk; re-execute the contract",
+        )
+
+    media = (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        if fmt == "xlsx"
+        else "application/pdf"
+    )
+    return FileResponse(
+        path=str(file_path),
+        media_type=media,
+        filename=file_path.name,
     )
