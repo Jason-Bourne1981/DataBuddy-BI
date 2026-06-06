@@ -14,13 +14,14 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import insert, select, update
 
 from app.db.models import Contract
 from app.db.session import SessionLocal
 from app.modules.parser.reader import ExcelReader
 from app.modules.parser.rules import RuleExtractor
+from app.modules.contract.repository import ContractRepository, ContractNotFound
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -38,14 +39,12 @@ MAX_BYTES = 50 * 1024 * 1024  # 50 MB per spec §2.3
 
 
 class ContractOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: str
     version: int
     status: str
     industry: str
     payload: dict
-
-    class Config:
-        from_attributes = True
 
 
 def _save_upload(file: UploadFile) -> tuple[Path, str]:
@@ -218,3 +217,82 @@ async def get_contract(contract_id: str) -> ContractOut:
         raise
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"DB unavailable: {e}")
+
+
+@router.patch("/api/contracts/{contract_id}/cards/{card_id}", response_model=ContractOut)
+async def patch_card(
+    contract_id: str,
+    card_id: str,
+    patch: dict,
+) -> ContractOut:
+    """Edit a card's fields. Only allowed in DRAFT/REVIEW/REVISED.
+
+    Per spec §4.5: LOCKED is immutable. Returns 409 if locked.
+    Per spec §4.5: first edit transitions DRAFT → REVIEW (via state machine).
+    """
+    try:
+        cid = uuid.UUID(contract_id)
+        card_uuid = uuid.UUID(card_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid id")
+
+    repo = ContractRepository()
+    try:
+        existing = await repo.get(cid)
+    except ContractNotFound:
+        raise HTTPException(status_code=404, detail="contract not found")
+
+    if existing["status"] in ("LOCKED", "EXECUTED"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"cannot edit card in {existing['status']} state (immutable)",
+        )
+
+    # 1) Find the card in payload
+    cards = existing["payload"].get("cards", [])
+    target_idx = next(
+        (i for i, c in enumerate(cards) if c.get("id") == str(card_uuid)),
+        None,
+    )
+    if target_idx is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"card {card_id} not in contract {contract_id}",
+        )
+
+    # 2) Apply patch (shallow-merge; reject unknown keys? v0.1: accept any)
+    target = dict(cards[target_idx])
+    for k, v in patch.items():
+        if k == "id":
+            continue  # never let id change
+        if k == "source_ref":
+            continue  # never overwrite source provenance
+        target[k] = v
+    cards[target_idx] = target
+
+    # 3) Persist via repo (bumps version)
+    updated = await repo.update_cards(cid, cards)
+
+    # 4) State machine: first edit transitions DRAFT → REVIEW
+    if existing["status"] == "DRAFT":
+        from app.models.contract import Contract as PContract, ContractStatus
+        from app.modules.contract.state_machine import ContractStateMachine
+        c = PContract(
+            id=updated["id"],
+            version=updated["version"],
+            status=ContractStatus(updated["status"]),
+            industry=updated["industry"],
+            payload=updated["payload"],
+        )
+        sm = ContractStateMachine()
+        sm.transition(c, to=ContractStatus.REVIEW, by_user="analyst", note="first edit")
+        await repo.update_status(cid, "REVIEW")
+        updated = await repo.get(cid)
+
+    return ContractOut(
+        id=str(updated["id"]),
+        version=updated["version"],
+        status=updated["status"],
+        industry=updated["industry"],
+        payload=updated["payload"],
+    )
