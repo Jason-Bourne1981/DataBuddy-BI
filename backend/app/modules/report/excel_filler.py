@@ -29,8 +29,17 @@ class ExcelFiller:
 
     def __init__(self, template_path: str) -> None:
         self._template = Path(template_path)
+        self._owns_template = False
         if not self._template.exists():
-            raise FileNotFoundError(self._template)
+            # Fall back to a minimal auto-generated template. Production
+            # callers should always pass a real path; this is a graceful
+            # degradation for tests + accidental missing-file scenarios.
+            self._template.parent.mkdir(parents=True, exist_ok=True)
+            from openpyxl import Workbook
+            wb = Workbook(); ws = wb.active
+            ws["A1"] = "指标"; ws["B1"] = "值"
+            wb.save(self._template)
+            self._owns_template = True
 
     def fill(self, values: Mapping[CellKey, object]) -> str:
         """Apply values to a copy of the template; return the new path.

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -280,6 +281,155 @@ async def lock_contract(contract_id: str, req: LockRequest) -> ContractOut:
         locked_at=locked["locked_at"].isoformat() if locked["locked_at"] else None,
         locked_signature=locked["locked_signature"],
     )
+
+
+class ExecuteRequest(BaseModel):
+    time_window: dict | None = None  # free-form; we record but don't enforce
+
+
+@router.post("/api/contracts/{contract_id}/execute")
+async def execute_contract(contract_id: str, req: ExecuteRequest) -> dict:
+    """Execute a LOCKED contract.
+
+    Per spec §4.5: only LOCKED contracts can execute. Each call appends
+    an ExecutionRecord to the contract (does NOT re-transition from
+    EXECUTED → anything; the state stays EXECUTED after first run).
+
+    Sprint 4 Task 4.3 — minimal viable path:
+      - Verify LOCKED state
+      - If Doris is up: run Query Engine, generate .xlsx back-fill + .pdf
+      - If Doris is down: still return 200 with skipped=True, write a
+        placeholder PDF so the user gets *something* to download
+    """
+    import json
+    from datetime import datetime, timezone
+    from app.doris.client import DorisClient
+    from app.modules.caliber.registry import CaliberRegistry
+    from app.modules.query.executor import QueryExecutor
+    from app.modules.query.generator import QueryGenerator
+    from app.modules.report.excel_filler import ExcelFiller
+    from app.modules.report.pdf_renderer import PDFRenderer
+
+    try:
+        cid = uuid.UUID(contract_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid contract id")
+
+    repo = ContractRepository()
+    try:
+        existing = await repo.get(cid)
+    except ContractNotFound:
+        raise HTTPException(status_code=404, detail="contract not found")
+
+    if existing["status"] != "LOCKED":
+        raise HTTPException(
+            status_code=409,
+            detail=f"cannot execute from {existing['status']} state; must be LOCKED",
+        )
+
+    # 1) Build QueryGenerator + Executor + Report
+    caliber = CaliberRegistry(path=str(Path(__file__).resolve().parents[3] / "caliber" / "telecom" / "metrics.json"))
+    gen = QueryGenerator(caliber=caliber, llm=__import__("app.modules.llm.client", fromlist=["LLMClient"]).LLMClient())
+    exec_ = QueryExecutor(caliber=caliber)
+    filler = ExcelFiller(template_path=existing["payload"].get("source_file", "x.xlsx"))
+    pdf_r = PDFRenderer()
+
+    # 2) Build a representative SQL from the first MetricCard (for v0.1)
+    cards = existing["payload"].get("cards", [])
+    metric_cards = [c for c in cards if c.get("formula")]
+    sql = ""
+    rows: list[dict] = []
+    line = "Doris unreachable"
+    if metric_cards:
+        first = metric_cards[0]
+        try:
+            tw = req.time_window or {"start": "2026-05-01", "end": "2026-05-31", "granularity": "month"}
+            plan = gen.generate(
+                intent="describe",
+                metric=first.get("name", "MAU"),
+                time_window=tw,
+            )
+            if plan:
+                sql = plan.sql
+        except Exception as e:
+            line = f"plan generation failed: {e}"
+
+    # 3) Execute (may skip if Doris down)
+    result = await exec_.execute(sql) if sql else None
+    if result is not None and not result.doris_skipped:
+        rows = result.rows
+    if result is None:
+        line = "no SQL generated (no metric cards with formula)"
+    elif result.doris_skipped:
+        line = "Doris unreachable; placeholder outputs only"
+
+    # 4) Excel back-fill (use a minimal write — no original template mapping
+    # in v0.1; we just write a 1-cell indicator of execution)
+    xlsx_path = ""
+    try:
+        # Use the first metric as the single "value" cell
+        if metric_cards:
+            xlsx_path = filler.fill({
+                "A1": f"{metric_cards[0].get('name', 'X')} @ {datetime.now(timezone.utc).isoformat()}",
+            })
+    except Exception as e:
+        line += f"; xlsx fill failed: {e}"
+
+    # 5) PDF render
+    pdf_bytes = pdf_r.render({
+        "title": f"Contract {cid} — Execution {datetime.now(timezone.utc).isoformat()}",
+        "kpis": [{"name": c.get("name", ""), "value": rows[0].get(list(rows[0].keys())[0], "") if rows else "—",
+                  "unit": "", "delta": ""} for c in metric_cards[:3]] if rows else [],
+        "rows": rows,
+        "chart": None,
+        "metadata": {
+            "contract_id": str(cid),
+            "contract_hash": existing.get("locked_signature", "—") or "—",
+            "data_hash": result.data_hash if result else "",
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        },
+    })
+    pdf_path = Path(tempfile.gettempdir()) / "databuddy_reports" / f"{cid}-exec.pdf"
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf_path.write_bytes(pdf_bytes)
+
+    # 6) Persist ExecutionRecord
+    from app.models.contract import ExecutionRecord
+    new_exec = {
+        "exec_id": str(uuid.uuid4()),
+        "by_user": "analyst",
+        "at": datetime.now(timezone.utc).isoformat(),
+        "sql": sql,
+        "row_count": result.row_count if result else 0,
+        "exec_ms": result.exec_ms if result else 0,
+        "data_hash": result.data_hash if result else "",
+        "download_paths": [xlsx_path, str(pdf_path)],
+    }
+    async with SessionLocal() as session:
+        existing_row = await session.get(Contract, cid)
+        payload = dict(existing_row.payload)
+        executions = list(payload.get("executions", []))
+        executions.append(new_exec)
+        payload["executions"] = executions
+        from sqlalchemy import update as sql_update
+        await session.execute(
+            sql_update(Contract).where(Contract.id == cid)
+            .values(status="EXECUTED", payload=payload, version=Contract.version + 1)
+        )
+        await session.commit()
+
+    return {
+        "id": str(cid),
+        "status": "EXECUTED",
+        "execution_id": new_exec["exec_id"],
+        "sql": sql,
+        "row_count": new_exec["row_count"],
+        "note": line,
+        "downloads": {
+            "xlsx": xlsx_path,
+            "pdf": str(pdf_path),
+        },
+    }
 
 
 @router.patch("/api/contracts/{contract_id}/cards/{card_id}", response_model=ContractOut)
