@@ -8,7 +8,10 @@ def test_settings_loads_from_env(monkeypatch):
     assert s.database_url == "postgresql://test:test@localhost/test"
 
 
-def test_settings_has_defaults():
+def test_settings_has_defaults(monkeypatch):
+    # Strip env vars that other tests may have set, to verify real defaults
+    for key in ("DATABASE_URL", "DORIS_HOST", "DORIS_PORT", "DORIS_DATABASE", "CLAUDE_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
     s = Settings(_env_file=None)
     assert s.doris_port == 9030
     assert s.doris_database == "databuddy_demo"
