@@ -1435,10 +1435,200 @@ def test_kpi_doris_data_volume(): ...  # ≥ 1M rows
 
 ## Execution Handoff
 
-Plan complete and saved to `docs/superpowers/plans/2026-06-06-databuddy-bi-v0.1-plan.md`. This is a 4-sprint plan with ~50 tasks. Two execution options:
+Plan complete (Sprints 1-4) and saved to `docs/superpowers/plans/2026-06-06-databuddy-bi-v0.1-plan.md`.
 
-**1. Subagent-Driven (recommended)** — I dispatch a fresh subagent per task, review between tasks, fast iteration with isolated context. Best for a plan this large because each task gets a clean window.
+- **Sprint 1 (10 tasks):** 骨架 + NLQ ✅ DONE (10/10, 53 tests pass, 12 commits)
+- **Sprint 2-4 (32 tasks):** Excel 解析 / Contract+Query / Report+E2E (待跑)
+- **Sprint 2.5 (Entry 3, 16 tasks):** 场景化分析模板中心 (见下方)
 
-**2. Inline Execution** — Execute tasks in this session using executing-plans, batch execution with checkpoints for review. Best if you want to watch each step happen and intervene often.
+For Entry 3 implementation, see:
+- Spec: `docs/superpowers/specs/2026-06-06-databuddy-bi-v0.1-design-entry3.md` (911 行,4 轮审过,签字中)
+- Plan: 见下方 "Sprint 2.5" 章节
 
-**Which approach?**
+Two execution options (per Sprint):
+**1. Subagent-Driven (recommended)** — fresh subagent per task, review between tasks
+**2. Inline Execution** — batch with checkpoints
+
+---
+
+## Sprint 2.5: 场景化分析模板中心 (Entry 3) (Week 2.5)
+
+> Spec: `docs/superpowers/specs/2026-06-06-databuddy-bi-v0.1-design-entry3.md`
+> Goal: 业务人员在线设计/试算/治理/复用 业务场景 × 报表样式 × 指标语义 × 业务口径 × 查询计划
+> Sprint 1 已建:Caliber (31 KPI) / LLM Gateway / Query Engine / Doris 客户端 / Postgres — 都是本 Sprint 的底层依赖
+
+### Phase A · 数据模型 + Caliber DSL (Day 1-2)
+
+#### Task 2.5.1: 15 个 Pydantic v2 模型 (ScenarioTemplate 全家族)
+
+**Files:**
+- Create: `backend/app/models/scenario.py`
+- Test: `backend/tests/unit/test_scenario_models.py`
+
+- [ ] **Step 1: 写失败测试**(验证所有 15 个模型可实例化 + JSON roundtrip)
+- [ ] **Step 2: 跑 RED** — 期望 `ModuleNotFoundError`
+- [ ] **Step 3: 写 15 个模型**:`ScenarioCategory / ScenarioTemplate / ReportLayout / MetricSlot / DimensionSlot / FilterSlot / BusinessCaliber / CaliberRule / SemanticBinding / SemanticQueryPlan / QueryTask / ExecutionResult / TemplatePreview / GovernanceReview / TemplateVersion` + 2 个枚举 (`TemplateStatus` / `SlotKind`)
+- [ ] **Step 4: 跑 GREEN** — pytest 验证
+- [ ] **Step 5: Commit** `feat(scenario): add 15 Pydantic models for Entry 3`
+
+#### Task 2.5.2: Caliber DSL parser (6 op)
+
+**Files:**
+- Create: `backend/app/modules/caliber/dsl.py`
+- Test: `backend/tests/unit/test_caliber_dsl.py`
+
+- [ ] **Step 1**:写失败测试(每个 op 解析 + 反向生成)
+- [ ] **Step 2**:跑 RED
+- [ ] **Step 3**:写 `CaliberRule` 的 6 个 op handler:`include / exclude / attribution / deduplication / time_range / grain`
+- [ ] **Step 4**:跑 GREEN
+- [ ] **Step 5**:Commit `feat(caliber): DSL parser for 6 ops (include/exclude/...)`
+
+#### Task 2.5.3: 自然语言 → DSL (LLM 驱动,Qwen 主)
+
+**Files:**
+- Create: `backend/app/modules/caliber/nl_to_dsl.py`
+- Test: `backend/tests/unit/test_nl_to_dsl.py`
+
+- [ ] **Step 1**:写失败测试(mock LLM 返回 JSON DSL,验证结构)
+- [ ] **Step 2**:跑 RED
+- [ ] **Step 3**:写 `nl_to_dsl(natural_language: str) -> BusinessCaliber`,调 LLM (Qwen primary, Claude fallback via 已有 LLMClient)
+- [ ] **Step 4**:跑 GREEN
+- [ ] **Step 5**:Commit `feat(caliber): NL→DSL via LLM (Qwen primary, Claude fallback)`
+
+#### Task 2.5.4: SQL migration 002 (6 张新表)
+
+**Files:**
+- Create: `backend/app/db/migrations/002_scenario.sql`
+- Test: 扩展 `tests/integration/test_db.py`
+
+- [ ] **Step 1**:写失败测试(6 张表存在)
+- [ ] **Step 2**:跑 RED
+- [ ] **Step 3**:写 migration (scenario_templates, scenario_categories, scenario_versions, scenario_bindings, scenario_runs, governance_reviews)
+- [ ] **Step 4**:`apply_migration`,跑 GREEN
+- [ ] **Step 5**:Commit `feat(db): migration 002 for 6 scenario tables`
+
+### Phase B · 模板 CRUD + 状态机 (Day 3-4)
+
+#### Task 2.5.5: ScenarioRepository (CRUD + 版本快照)
+
+**Files:**
+- Create: `backend/app/modules/scenario/repository.py`
+- Test: `backend/tests/integration/test_scenario_repo.py`
+
+- [ ] **Step 1-5**:类似 Sprint 1.3 的 `ContractRepository`,6 张表的 create/get/update/lock + version snapshot
+
+#### Task 2.5.6: Scenario 状态机 (10 态)
+
+**Files:**
+- Create: `backend/app/modules/scenario/state_machine.py`
+- Test: `backend/tests/unit/test_scenario_state_machine.py`
+
+- [ ] **Step 1**:写失败测试(10 态 × 5 转移 + 阻塞校验)
+- [ ] **Step 2**:跑 RED
+- [ ] **Step 3**:写 `ScenarioStateMachine`(per spec §5.2 操作表)
+- [ ] **Step 4**:跑 GREEN
+- [ ] **Step 5**:Commit `feat(scenario): 10-state state machine with allowed ops`
+
+#### Task 2.5.7: 7 项发布前校验
+
+**Files:**
+- Create: `backend/app/modules/scenario/governance.py`
+- Test: `backend/tests/unit/test_governance.py`
+
+- [ ] **Step 1**:写失败测试(7 项 × 阻塞/警告)
+- [ ] **Step 2**:跑 RED
+- [ ] **Step 3**:写 5 阻塞 + 2 警告校验器
+- [ ] **Step 4**:跑 GREEN
+- [ ] **Step 5**:Commit `feat(scenario): 7 pre-publish governance checks (5 blocking + 2 warn)`
+
+#### Task 2.5.8: REST API (10 endpoints)
+
+**Files:**
+- Create: `backend/app/api/scenarios.py`
+- Test: `backend/tests/integration/test_scenario_api.py`
+
+- [ ] **Step 1**:写失败测试(POST/GET/PATCH /api/scenarios + /run + /review)
+- [ ] **Step 2**:跑 RED
+- [ ] **Step 3**:10 个端点:list / get / create / patch / preview / submit-review / review / publish / run / versions
+- [ ] **Step 4**:跑 GREEN
+- [ ] **Step 5**:Commit `feat(api): Entry 3 REST endpoints (CRUD + preview + review + run)`
+
+### Phase C · 试算 + 跑数 (Day 5-6)
+
+#### Task 2.5.9: Preview (调 Query Engine + Doris 试算)
+
+**Files:**
+- Create: `backend/app/modules/scenario/preview.py`
+- Test: `backend/tests/integration/test_scenario_preview.py`
+
+- [ ] **Step 1-5**:接受 `ScenarioTemplate`,生成 `SemanticQueryPlan`,编译 SQL,执行 Doris,返回 `TemplatePreview`(含 9 区块)
+
+#### Task 2.5.10: Runner (用发布版本跑数 + 完整审计)
+
+**Files:**
+- Create: `backend/app/modules/scenario/runner.py`
+- Test: `backend/tests/integration/test_scenario_run.py`
+
+- [ ] **Step 1-5**:接受 `template_id + params`,读 `TemplateVersion.snapshot`,执行,记审计(plan + SQL + data_hash + user + timestamp)
+
+#### Task 2.5.11: Chart + 摘要生成
+
+**Files:**
+- Create: `backend/app/modules/scenario/chart_summary.py`
+- Test: `backend/tests/unit/test_chart_summary.py`
+
+- [ ] **Step 1-5**:基于 `ExecutionResult` 生成 4 种固定图表(柱/折/堆叠/TopN) + LLM 摘要 3-5 句
+
+### Phase D · 审核 + 版本 (Day 7-8)
+
+#### Task 2.5.12: 审核流 (GovernanceReview)
+
+**Files:**
+- Create: `backend/app/modules/scenario/review.py`
+- Test: `backend/tests/integration/test_scenario_review.py`
+
+- [ ] **Step 1-5**:审核人 approve / reject,带 7 项 check_passed 记录,reject 必须有 comment
+
+#### Task 2.5.13: TemplateVersioning (semver + snapshot + rollback)
+
+**Files:**
+- Create: `backend/app/modules/scenario/versioning.py`
+- Test: `backend/tests/unit/test_versioning.py`
+
+- [ ] **Step 1-5**:每次发布创建新 `TemplateVersion`,snapshot 冻结,semver 1.2.3,rollback 到任意版本
+
+### Phase E · 测试 + 文档 (Day 9-10)
+
+#### Task 2.5.14: 单元 + 集成测试补充 (50+ 用例)
+
+- [ ] Sprint 2.5 累计 50+ test,覆盖率 80%+
+- [ ] Commit `test(scenario): 50+ test cases covering all Entry 3 modules`
+
+#### Task 2.5.15: E2E 场景 (Playwright)
+
+- [ ] 5 个 E2E: 选场景 → 设计 → 试算 → 提交 → 发布
+- [ ] Commit `test(e2e): 5 Entry 3 happy-path scenarios`
+
+#### Task 2.5.16: 文档 + 交付摘要
+
+- [ ] 更新 `CLAUDE.md` 加 Entry 3 模块
+- [ ] 更新 `dev-notes.md` 加 Sprint 2.5 实施笔记
+- [ ] Commit `docs: update CLAUDE + dev-notes for Sprint 2.5`
+
+---
+
+**Sprint 2.5 Exit Criteria:**
+- 16/16 tasks done
+- 50+ tests pass
+- 业务人员能跑通"选场景 → 在线设计 → 试算 → 提交审核 → 发布 → 订阅运行"全闭环
+- LLM 边界 100% 守住:无 LLM 直接产 SQL
+- 3.25 原则:无 `BusinessCaliber` 在 `confirmed=False` 时跃迁状态
+- 治理闭环:7 项校验自动跑,5 阻塞必须全过
+
+**Sprint 2.5 不做(显式):**
+- ❌ 调度跑数(月报/周报自动跑) — Sprint 3+
+- ❌ 模板 fork — Sprint 3
+- ❌ 业务人员提"指标需求"通道 — 独立流程
+- ❌ 复杂图表配置(只 4 种固定)
+- ❌ 复杂权限继承
+- ❌ 跨系统联邦查询
