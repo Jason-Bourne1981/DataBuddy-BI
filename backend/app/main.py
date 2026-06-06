@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.api.nlq import router as nlq_router
 
 
 @asynccontextmanager
@@ -19,6 +20,8 @@ app = FastAPI(
     description="面向运营商的智能 BI 工具 · 双受众 + 契约确认 + 双 LLM",
     lifespan=lifespan,
 )
+
+app.include_router(nlq_router)
 
 # CORS for Next.js dev server (http://localhost:3000)
 app.add_middleware(
