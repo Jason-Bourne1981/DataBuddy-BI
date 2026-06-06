@@ -1617,13 +1617,133 @@ Two execution options (per Sprint):
 
 ---
 
+### Phase A' · 前端骨架 (Day 1-2, 与后端 Phase A 并行)
+
+#### Task 2.5.17: 智能 BI 主页 + 3 入口卡片
+
+**Files:**
+- Create: `frontend/app/page.tsx` (重写,从 NLQ 主页升级)
+- Test: Playwright smoke test
+
+- [ ] **Step 1**:写失败测试(3 入口卡片可见)
+- [ ] **Step 2**:跑 RED
+- [ ] **Step 3**:写主页(3 卡片:NaturalLanguage / ReportTemplate / ScenarioTemplate)
+- [ ] **Step 4**:跑 GREEN
+- [ ] **Step 5**:Commit `feat(web): 智能 BI 主页 with 3 entry cards`
+
+#### Task 2.5.18: 场景分类 + 模板列表页
+
+**Files:**
+- Create: `frontend/app/scenarios/page.tsx`
+- Test: 列表渲染 + 筛选
+
+- [ ] **Step 1-5**:8 场景分类卡片(收入/离网/渠道/产品/服务/装维/投诉/营销)+ 模板表格 + 场景/状态/创建人筛选
+
+#### Task 2.5.19: 模板详情容器 (5 tab)
+
+**Files:**
+- Create: `frontend/app/scenarios/[id]/page.tsx`
+
+- [ ] **Step 1-5**:5 tab 容器(概览/设计/绑定/试算/版本 + 审核 tab 仅审核人可见),共享 `ScenarioTemplate` 数据
+
+### Phase B' · 设计器 (Day 3-5, 依赖后端 2.5.8 REST 契约)
+
+#### Task 2.5.20: 画布 + 槽位拖拽 (Designer 核心)
+
+**Files:**
+- Create: `frontend/components/scenario/CanvasDesigner.tsx`
+- Test: 拖拽 + 缩放 + 占位
+
+- [ ] **Step 1-5**:grid-based 画布,槽位拖拽,实时预览 `ReportLayout`,单层表头(多级留 v2)
+
+#### Task 2.5.21: 4 个槽位编辑器
+
+**Files:**
+- Create: `frontend/components/scenario/{MetricSlot,DimensionSlot,FilterSlot,Caliber}Editor.tsx`
+
+- [ ] **Step 1-5**:4 个组件,共享 `SlotCard` 基类,标签 / 格式 / 修饰词 / 默认值等
+
+#### Task 2.5.22: CaliberEditor (自然语言 + DSL 双向)
+
+**Files:**
+- Create: `frontend/components/scenario/CaliberEditor.tsx`
+
+- [ ] **Step 1-5**:自然语言 textarea + 解析后 DSL 卡片(只读,可手动 override),confirm 按钮
+
+### Phase C' · 绑定 + 试算 (Day 6-7, 依赖后端 2.5.9/10)
+
+#### Task 2.5.23: SemanticBinding UI
+
+**Files:**
+- Create: `frontend/components/scenario/SemanticBinding.tsx`
+
+- [ ] **Step 1-5**:每个槽位 → Caliber 候选列表(LLM 排序),点击 confirm
+
+#### Task 2.5.24: Preview 页 (9 区块)
+
+**Files:**
+- Create: `frontend/components/scenario/Preview.tsx`
+
+- [ ] **Step 1-5**:报表回填 / 指标口径 / 计划树 / SQL 摘要 / 数据来源 / 数据质量 / 异常 / 图表 / 摘要 9 个区块
+
+### Phase D' · 审核 + 版本 (Day 8-9, 依赖后端 2.5.12/13)
+
+#### Task 2.5.25: Governance 页 (7 校验)
+
+**Files:**
+- Create: `frontend/components/scenario/Governance.tsx`
+
+- [ ] **Step 1-5**:7 项校验清单(5 阻塞 + 2 警告),approve / reject 按钮 + comment textarea
+
+#### Task 2.5.26: VersionTimeline (semver)
+
+**Files:**
+- Create: `frontend/components/scenario/VersionTimeline.tsx`
+
+- [ ] **Step 1-5**:版本时间线,diff 视图,回滚按钮(带二次确认)
+
+### Phase E' · 联调 + E2E (Day 10, 与后端 2.5.15 并行)
+
+#### Task 2.5.27: 5 个 Playwright E2E
+
+- [ ] 场景: 选场景 → 设计 → 试算 → 提交审核 → 发布 → 订阅运行 (含参数 + 报表 + 图表 + 摘要)
+- [ ] Commit `test(e2e): 5 Entry 3 happy-path E2E with Playwright`
+
+#### Task 2.5.28: Storybook 组件目录(可选, 7 个核心组件)
+
+- [ ] CanvasDesigner / 4 SlotEditors / CaliberEditor / Preview / Governance 9 个 Storybook stories
+- [ ] 跑 `pnpm storybook` 验证可视化
+
+#### Task 2.5.29: 移动端响应式适配 (3 个关键屏)
+
+- [ ] Upload / Review / Result 屏 320 / 768 / 1024 三档断点
+- [ ] 提交 `feat(web): responsive 3-breakpoint for Entry 3 key screens`
+
+---
+
+**前端依赖图**:
+```
+Phase A' (Day 1-2)   — 主页 + 列表 + 详情容器 (无后端依赖)
+        ↓ 等后端 2.5.8 REST
+Phase B' (Day 3-5)   — 画布 + 4 槽位 + CaliberEditor (设计器最重,3 天)
+        ↓ 等后端 2.5.9/10 preview/run
+Phase C' (Day 6-7)   — Binding + Preview
+        ↓ 等后端 2.5.12/13 review/version
+Phase D' (Day 8-9)   — Governance + VersionTimeline
+        ↓
+Phase E' (Day 10)    — E2E + Storybook + 响应式
+```
+
+---
+
 **Sprint 2.5 Exit Criteria:**
-- 16/16 tasks done
-- 50+ tests pass
+- 29/29 tasks done (16 后端 + 13 前端)
+- 50+ tests pass (后端 35+ 单测 + 集成,前端 5 E2E)
 - 业务人员能跑通"选场景 → 在线设计 → 试算 → 提交审核 → 发布 → 订阅运行"全闭环
 - LLM 边界 100% 守住:无 LLM 直接产 SQL
 - 3.25 原则:无 `BusinessCaliber` 在 `confirmed=False` 时跃迁状态
 - 治理闭环:7 项校验自动跑,5 阻塞必须全过
+- 前端响应式:3 关键屏在 320 / 768 / 1024 三档断点正常
 
 **Sprint 2.5 不做(显式):**
 - ❌ 调度跑数(月报/周报自动跑) — Sprint 3+
@@ -1632,3 +1752,5 @@ Two execution options (per Sprint):
 - ❌ 复杂图表配置(只 4 种固定)
 - ❌ 复杂权限继承
 - ❌ 跨系统联邦查询
+- ❌ 多级表头 (≥2 层) 的样式设计 — v2
+- ❌ Storybook 全组件覆盖(只 9 个核心)
