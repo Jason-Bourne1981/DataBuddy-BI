@@ -182,6 +182,101 @@ sqlglot.parse → Doris EXPLAIN → 列名核对(对照 caliber schema)→ 样�
 
 ---
 
+## Sprint 1 实际状态 (2026-06-06)
+
+**已完成 10/10 任务**,**53 passed, 2 skipped** in 10.22s。详见 `docs/superpowers/plans/` + `git log --oneline`。
+
+```
+1cb5a5f feat(nlq+web): POST /api/nlq endpoint + Next.js tab + Sprint 1 complete
+e7d433f feat(query): template-based SQL generator (DESCRIBE + COMPARE_MOM)
+6dd433f feat(caliber): telecom semantic model with 31 KPIs + synonym resolver
+d5cac23 feat(llm): dual-provider async client with task routing + fallback
+e87dede feat(deploy): Docker Compose for Doris+Postgres+API+Web
+314e0d1 feat(data): mock data generator (1M rows, 4 DWD + 3 DIM)
+f52369e feat(doris): async aiomysql client with ping/execute/explain
+24ecddf feat(db): PostgreSQL async session + Contract model + 001 migration
+e20988a feat(api): add /health endpoint with CORS for Next.js
+6a723e4 feat(sprint1): bootstrap FastAPI+pyproject+config
+```
+
+### Sprint 1 已建模块
+
+| 模块 | 路径 | 状态 |
+|---|---|---|
+| Config | `backend/app/config.py` | ✅ pydantic-settings 14 字段 |
+| API 入口 | `backend/app/main.py` | ✅ FastAPI + CORS + lifespan + /health |
+| DB session/model/migration | `backend/app/db/` | ✅ asyncpg + SQLAlchemy + 001_init.sql |
+| Doris client | `backend/app/doris/client.py` | ✅ aiomysql (ping/execute/explain) |
+| Mock 数据 | `backend/app/data/generate.py` | ✅ 1M 行 (4 DWD + 3 DIM) |
+| LLM Gateway | `backend/app/modules/llm/client.py` | ✅ Claude primary + Qwen fallback + auto-fallback |
+| Caliber 库 | `backend/app/modules/caliber/registry.py` + `caliber/telecom/metrics.json` | ✅ 31 KPI + 同义词归一 |
+| Query Engine | `backend/app/modules/query/{templates,generator}.py` | ✅ 2 模板 + LLM 兜底 + LogicalPlan |
+| NLQ API | `backend/app/api/nlq.py` | ✅ POST /api/nlq (Pydantic v2) |
+| 前端 | `frontend/app/{page,nlq/page}.tsx` | ✅ Next.js 14 + React 18 |
+| Docker | `docker-compose.yml` + `docker/{api,web}/Dockerfile` | ✅ 4 services + healthchecks |
+
+### Sprint 1 与 plan 的偏差 (写在这里,后人别再踩)
+
+| 偏差 | 原因 | 影响 |
+|---|---|---|
+| `pyproject.toml` 在 `backend/` 不在 root | spec §3.1 文件结构图也是放 backend/,且让 `cd backend && pip install -e ".[dev]"` 简洁 | 无,反而更易上手 |
+| Migration runner 是 `python -m scripts.apply_migration` 而不是 alembic | 14 行 naive `;` 切分 + 注释剥离,够用;alembic 是 Sprint 2+ 才有必要 | 字段级 schema 演进不在 v0.1 范围 |
+| `doris/client.py` 没真连 Doris,Docker Doris 镜像 ~1.5GB 启动慢 | 2 个测试 skip (`ping_reachable` + `SELECT 1`),等真起 Docker 时转 pass | 无 |
+| LLMClient `_call_claude` / `_call_qwen` 用真 SDK 但单测全 mock | 永远不在单测里调真 API | 稳 |
+
+### Sprint 1 易错点(后人接 Sprint 2+ 必读)
+
+1. **`parents[N]` 路径算错**:`backend/app/api/nlq.py` 用了 `parents[3]` 才到 repo root(Sprint 1.10 / 1.8 都踩过)。规则:`backend/xxx/yyy.py` 想回 repo root 要 `parents[3]`。
+2. **Async 测试用 `engine.dispose()` fixture**:SQLAlchemy async engine 跨测试不释放会跳过第二次测试。`tests/integration/test_db.py` 里有 `autouse` fixture。
+3. **`monkeypatch.setattr` 替换 instance 方法**:别在 class 层级 monkeypatch async 方法,会在调用时多一个 `self` 参数。改用 `c._call_xxx = fake` 在 instance 上赋值。
+4. **Caliber 同义词严格匹配**:"上月月活" 不会被归一为 "月活用户数",要 "MAU" 或 "月活" 才行。Sprint 2 会加 LLM 抽取层。
+5. **SQL 模板用 `COUNT(DISTINCT col)` 不是 `COUNT_DISTINCT(col)`**:Doris 都支持,但 spec 例子用前者,保持一致。
+6. **Pydantic v2**:用 `model_config` / `field_validator` / `model_dump_json`,不是 v1 的 `Config` / `validator` / `json()`。
+
+### 跑全栈 (本地开发)
+
+```bash
+# 1. 启动 Postgres (本地 Docker 容器)
+docker run -d --name databuddy-pg -p 5432:5432 \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=databuddy postgres:16-alpine
+
+# 2. 激活 venv (或直接用 .venv/Scripts/python.exe)
+source .venv/Scripts/activate  # Windows bash
+
+# 3. 装 deps + apply migration
+pip install -e ./backend[dev]
+python -m scripts.apply_migration backend/app/db/migrations/001_init.sql
+
+# 4. 跑测试
+cd backend && pytest tests/ -v
+```
+
+### 跑全栈 (Docker Compose,生产形态)
+
+```bash
+make up            # docker compose up -d + 等待 healthy
+make logs          # tail 所有 service
+make test          # 跑后端测试 (需要先 make up-db)
+make down          # 关停 + 清 volumes
+```
+
+### 提交规范
+
+```
+<type>(scope): <subject>
+
+feat(backend): add X          # 新功能
+fix(query): handle Y edge     # 修 bug
+refactor(db): drop Z dead code
+test(caliber): add 31st KPI test
+docs(plan): mark Task 1.5 done
+chore(deps): bump anthropic to 0.21
+```
+
+每个 task = 1 commit, 5 步走:写失败测试 → 跑 RED → 写 impl → 跑 GREEN → commit。
+
+---
+
 ## 不要做的事
 
 - ❌ 把 AI 抽取失败的字段**静默改对** —— 标低置信度回弹给分析师(§4.7)
@@ -190,7 +285,7 @@ sqlglot.parse → Doris EXPLAIN → 列名核对(对照 caliber schema)→ 样�
 - ❌ 跳过 TDD 直接写实现 —— 失去 commit 颗粒度
 - ❌ 跨 Sprint 跳任务 —— 后续任务依赖前面任务的 schema/类型
 - ❌ 改 caliber 口径不 bump version —— 口径库失去审计
-- ❌ 硬编码 Claude/Qwen API key —— 用 `.env` (`.env.example` 在 repo)
+- ❌ 硬编码 Claude/Qwen API key —— 用 `.env` (`.env.example` 在 `backend/`)
 
 ---
 
@@ -200,14 +295,17 @@ sqlglot.parse → Doris EXPLAIN → 列名核对(对照 caliber schema)→ 样�
 |---|---|
 | 设计文档 | `docs/superpowers/specs/2026-06-06-databuddy-bi-v0.1-design.md` |
 | 实施计划 (TDD 任务清单) | `docs/superpowers/plans/2026-06-06-databuddy-bi-v0.1-plan.md` |
-| 预置 KPI 语义模型 | `caliber/telecom/metrics.json` |
-| 4 类卡片 Pydantic schema | `backend/app/models/cards.py` (Sprint 3 Task 3.1) |
-| 状态机 | `backend/app/modules/contract/state_machine.py` (Task 3.2) |
+| 预置 KPI 语义模型 | `caliber/telecom/metrics.json` (31 KPI) |
+| 4 类卡片 Pydantic schema | `backend/app/models/cards.py` (Sprint 3) |
+| 状态机 | `backend/app/modules/contract/state_machine.py` (Sprint 3) |
 | SQL 模板 | `backend/app/modules/query/templates.py` |
-| 仿真数据生成器 | `data/generate.py` |
+| 仿真数据生成器 | `backend/app/data/generate.py` |
+| Migration runner | `backend/scripts/apply_migration.py` |
 | Docker Compose | `docker-compose.yml` (root) |
 | API 入口 | `backend/app/main.py` |
 | 前端入口 | `frontend/app/page.tsx` |
+| 实施笔记 | `docs/dev-notes.md` |
+| Makefile | `Makefile` (root) |
 
 ---
 
