@@ -80,6 +80,23 @@ class LLMClient:
         self._record_usage(provider, task, prompt, response)
         return response
 
+    def chat_sync(self, task: TaskType, prompt: str) -> str:
+        """Sync wrapper around chat() for callers that can't await (e.g. sync endpoints).
+
+        Spawns a new event loop. Safe in unit tests; in production prefer await chat().
+        """
+        import asyncio
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        if loop is None:
+            return asyncio.run(self.chat(task, prompt))
+        # Already in an async context — caller should await chat() directly
+        raise RuntimeError(
+            "chat_sync() called from within a running event loop; use 'await chat()' instead"
+        )
+
     # ---------- provider impls (overridable in tests) ----------
 
     async def _call_claude(self, prompt: str) -> str:
