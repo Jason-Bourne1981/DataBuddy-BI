@@ -32,6 +32,9 @@ class QueryGenerator:
     _TEMPLATES = {
         "describe": templates.render_describe,
         "compare_mom": templates.render_compare_mom,
+        "compare_same_period": templates.render_compare_same_period,
+        "rank": templates.render_rank,
+        "topn": templates.render_topn,
     }
 
     def __init__(self, caliber: CaliberRegistry, llm: LLMClient) -> None:
