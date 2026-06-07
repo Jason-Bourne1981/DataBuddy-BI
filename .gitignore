@@ -50,6 +50,11 @@ logs/
 # --- Project-specific: brainstorm intermediate state ---
 .superpowers/
 
+# --- Local tooling state (per-machine, not team assets) ---
+.claude/
+.omx/
+.specify/
+
 # --- Test artifacts ---
 playwright-report/
 test-results/
