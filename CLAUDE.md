@@ -8,6 +8,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > 面向运营商的智能 BI 工具:业务+统计双受众、Excel 表样+自然语言双入口、需求分析契约+人工确认机制、Doris 直查 + Excel/PDF 双出口、Claude Sonnet + Qwen 双 LLM 兜底。
 
+<!-- SPECKIT START -->
+**Current Plan**: `specs/001-entry3-p0-templates/plan.md` — Entry3-P0 场景化分析模板
+**Branch**: `entry3-p0-templates`
+<!-- SPECKIT END -->
+
 **v0.1 范围**:端到端薄切片 —— Excel 上传 → 解析 → 契约卡片 → 人工确认 → 锁定 → Doris 查询 → Excel 回填 + PDF 报告 → 下载。
 
 > 完整需求与设计:`docs/superpowers/specs/2026-06-06-databuddy-bi-v0.1-design.md`(592 行,14 章)
@@ -325,3 +330,8 @@ chore(deps): bump anthropic to 0.21
 3. 没穷尽 5 步法就说"我不行" = 缺韧性
 
 **Owner 意识**:修 A 就检查 B/C 是否受影响。一个问题进,一类问题出。
+
+<!-- SPECKIT START -->
+For additional context about technologies to be used, project structure,
+shell commands, and other important information, read the current plan
+<!-- SPECKIT END -->
