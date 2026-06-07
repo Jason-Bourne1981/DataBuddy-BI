@@ -54,3 +54,58 @@ CREATE INDEX IF NOT EXISTS idx_scenario_templates_category
     ON scenario_templates (category_id);
 CREATE INDEX IF NOT EXISTS idx_scenario_templates_owner
     ON scenario_templates (owner_id);
+
+-- ---------------------------------------------------------------------------
+-- metric_slots / dimension_slots / filter_slots — T002 (data-model.md L73-111)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS metric_slots (
+    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    template_id    UUID NOT NULL REFERENCES scenario_templates(id) ON DELETE CASCADE,
+    label          VARCHAR(200) NOT NULL,
+    metric_type    VARCHAR(20) NOT NULL
+                     CHECK (metric_type IN ('atomic', 'derived')),
+    aggregation    VARCHAR(20) NOT NULL
+                     CHECK (aggregation IN ('sum','count','count_distinct','avg','ratio')),
+    format         VARCHAR(20) NOT NULL
+                     CHECK (format IN ('int','decimal2','pct','currency')),
+    need_compare   BOOLEAN NOT NULL DEFAULT FALSE,
+    binding_status VARCHAR(20) NOT NULL DEFAULT 'unbound'
+                     CHECK (binding_status IN ('unbound','pending','confirmed')),
+    binding_id     UUID,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_metric_slots_template
+    ON metric_slots (template_id);
+
+CREATE TABLE IF NOT EXISTS dimension_slots (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    template_id     UUID NOT NULL REFERENCES scenario_templates(id) ON DELETE CASCADE,
+    label           VARCHAR(200) NOT NULL,
+    hierarchy_level VARCHAR(50) NOT NULL,
+    role            VARCHAR(20) NOT NULL
+                      CHECK (role IN ('row','grouping')),
+    binding_status  VARCHAR(20) NOT NULL DEFAULT 'unbound'
+                      CHECK (binding_status IN ('unbound','pending','confirmed')),
+    binding_id      UUID,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_dimension_slots_template
+    ON dimension_slots (template_id);
+
+CREATE TABLE IF NOT EXISTS filter_slots (
+    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    template_id    UUID NOT NULL REFERENCES scenario_templates(id) ON DELETE CASCADE,
+    label          VARCHAR(200) NOT NULL,
+    data_type      VARCHAR(20) NOT NULL
+                     CHECK (data_type IN ('date','string','enum','number')),
+    required       BOOLEAN NOT NULL DEFAULT TRUE,
+    default_value  JSONB,
+    option_source  VARCHAR(100),
+    binding_status VARCHAR(20) NOT NULL DEFAULT 'unbound'
+                     CHECK (binding_status IN ('unbound','pending','confirmed')),
+    binding_id     UUID,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_filter_slots_template
+    ON filter_slots (template_id);

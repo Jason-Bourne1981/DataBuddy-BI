@@ -78,3 +78,38 @@ class ScenarioTemplate(BaseModel):
 
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
+
+
+# ---------------------------------------------------------------------------
+# Slot models (T002) — data-model.md L73-111
+# ---------------------------------------------------------------------------
+
+class _BaseSlot(BaseModel):
+    """Shared slot fields (private mixin — not exported)."""
+    id: UUID = Field(default_factory=uuid4)
+    template_id: UUID
+    label: str
+    binding_status: str = "unbound"  # unbound | pending | confirmed
+    binding_id: UUID | None = None
+
+
+class MetricSlot(_BaseSlot):
+    """Metric slot — one numeric measure (e.g. 本月出账收入). data-model.md L73-85."""
+    metric_type: str  # atomic | derived
+    aggregation: str  # sum | count | count_distinct | avg | ratio
+    format: str  # int | decimal2 | pct | currency
+    need_compare: bool = False
+
+
+class DimensionSlot(_BaseSlot):
+    """Dimension slot — one row/grouping axis (e.g. 地市). data-model.md L87-97."""
+    hierarchy_level: str  # city | district | grid (and others)
+    role: str  # row | grouping
+
+
+class FilterSlot(_BaseSlot):
+    """Filter slot — one filterable parameter (e.g. 统计月份). data-model.md L99-111."""
+    data_type: str  # date | string | enum | number
+    required: bool = True
+    default_value: object | None = None
+    option_source: str | None = None  # e.g. "dim_province"
