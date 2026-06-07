@@ -113,3 +113,41 @@ class FilterSlot(_BaseSlot):
     required: bool = True
     default_value: object | None = None
     option_source: str | None = None  # e.g. "dim_province"
+
+
+# ---------------------------------------------------------------------------
+# Caliber + Binding models (T003) — data-model.md L113-144
+# ---------------------------------------------------------------------------
+
+class BusinessCaliber(BaseModel):
+    """NL→DSL caliber description. data-model.md L115-127.
+
+    Invariant: confirmed_by_user MUST be true before template can leave
+    SEMANTIC_BINDING_PENDING (FR-008).
+    """
+    id: UUID = Field(default_factory=uuid4)
+    template_id: UUID
+    natural_language: str
+    parsed_dsl: dict = Field(default_factory=dict)
+    parse_confidence: float = 0.0
+    confirmed_by_user: bool = False
+    confirmed_at: datetime | None = None
+    status: str = "pending"  # pending | confirmed | rejected
+    created_at: datetime = Field(default_factory=datetime.now)
+
+
+class SemanticBinding(BaseModel):
+    """Slot↔Registry binding. data-model.md L129-144."""
+    id: UUID = Field(default_factory=uuid4)
+    template_id: UUID
+    slot_type: str  # metric | dimension | filter
+    slot_id: UUID
+    target_type: str  # AtomicMetric | DerivedMetric | Modifier | Dimension | BusinessCaliber | etc.
+    target_id: str
+    target_name: str
+    confidence: float = 0.0
+    alternatives: list[dict] = Field(default_factory=list)
+    confirmed: bool = False
+    confirmed_by: str | None = None
+    confirmed_at: datetime | None = None
+    created_at: datetime = Field(default_factory=datetime.now)

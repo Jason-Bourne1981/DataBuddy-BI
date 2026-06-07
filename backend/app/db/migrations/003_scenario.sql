@@ -109,3 +109,43 @@ CREATE TABLE IF NOT EXISTS filter_slots (
 );
 CREATE INDEX IF NOT EXISTS idx_filter_slots_template
     ON filter_slots (template_id);
+
+-- ---------------------------------------------------------------------------
+-- business_calibers / semantic_bindings — T003 (data-model.md L113-144)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS business_calibers (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    template_id         UUID NOT NULL REFERENCES scenario_templates(id) ON DELETE CASCADE,
+    natural_language    TEXT NOT NULL,
+    parsed_dsl          JSONB NOT NULL DEFAULT '{}'::jsonb,
+    parse_confidence    DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    confirmed_by_user   BOOLEAN NOT NULL DEFAULT FALSE,
+    confirmed_at        TIMESTAMPTZ,
+    status              VARCHAR(20) NOT NULL DEFAULT 'pending'
+                          CHECK (status IN ('pending','confirmed','rejected')),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_business_calibers_template
+    ON business_calibers (template_id);
+
+CREATE TABLE IF NOT EXISTS semantic_bindings (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    template_id   UUID NOT NULL REFERENCES scenario_templates(id) ON DELETE CASCADE,
+    slot_type     VARCHAR(20) NOT NULL
+                    CHECK (slot_type IN ('metric','dimension','filter')),
+    slot_id       UUID NOT NULL,
+    target_type   VARCHAR(50) NOT NULL,
+    target_id     VARCHAR(200) NOT NULL,
+    target_name   VARCHAR(200) NOT NULL,
+    confidence    DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    alternatives  JSONB NOT NULL DEFAULT '[]'::jsonb,
+    confirmed     BOOLEAN NOT NULL DEFAULT FALSE,
+    confirmed_by  VARCHAR(100),
+    confirmed_at  TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_semantic_bindings_template
+    ON semantic_bindings (template_id);
+CREATE INDEX IF NOT EXISTS idx_semantic_bindings_slot
+    ON semantic_bindings (slot_type, slot_id);
